@@ -426,6 +426,8 @@ const RPG_ARDUINO_IOT_QUESTIONS = [
 ];
 
 const RPG_QUIZ_TIME_LIMIT_SEC = 15;
+const RPG_WORLD_W = 960;
+const RPG_WORLD_H = 520;
 
 // RPG Runtime State
 const rpgState = {
@@ -457,6 +459,11 @@ const rpgState = {
   onlineRoomListenerRef: null,
   mapMonsters: [],
   floatingTexts: [],
+  pendingInteraction: null,
+  clickRipple: null,
+  ambientParticles: [],
+  lastEngageBtnKey: '',
+  viewTransform: { scale: 1, offsetX: 0, offsetY: 0, dpr: 1, cssW: 960, cssH: 520 },
   // Combat State
   inCombat: false,
   activeMonster: null,
@@ -1713,28 +1720,30 @@ function updateRpgFullscreenButtonUI() {
 
 function syncRpgFullscreenCanvasSize() {
   const canvas = document.getElementById('rpg-world-canvas');
-  const wrapper = canvas ? canvas.parentElement : null;
-  if (!canvas || !wrapper) return;
+  if (!canvas) return;
 
-  if (!rpgState.isFullscreen) {
-    canvas.style.width = '';
-    canvas.style.height = '';
-    return;
+  // Always let CSS control visual box (100% viewport in fullscreen, aspect-ratio in normal mode)
+  canvas.style.width = '';
+  canvas.style.height = '';
+
+  const cssW = Math.max(320, Math.round(canvas.clientWidth || RPG_WORLD_W));
+  const cssH = Math.max(200, Math.round(canvas.clientHeight || RPG_WORLD_H));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  const targetBufW = Math.round(cssW * dpr);
+  const targetBufH = Math.round(cssH * dpr);
+  if (canvas.width !== targetBufW || canvas.height !== targetBufH) {
+    canvas.width = targetBufW;
+    canvas.height = targetBufH;
   }
 
-  const availW = Math.max(240, wrapper.clientWidth - 8);
-  const availH = Math.max(160, wrapper.clientHeight - 8);
-  const ratio = 960 / 520;
+  // Uniform fit-contain scale so the ENTIRE 960x520 map is always visible,
+  // while overscan background seamlessly fills 100% of the screen with ZERO black bars!
+  const scale = Math.min(cssW / RPG_WORLD_W, cssH / RPG_WORLD_H);
+  const offsetX = (cssW - RPG_WORLD_W * scale) / 2;
+  const offsetY = (cssH - RPG_WORLD_H * scale) / 2;
 
-  let targetW = availW;
-  let targetH = targetW / ratio;
-  if (targetH > availH) {
-    targetH = availH;
-    targetW = targetH * ratio;
-  }
-
-  canvas.style.width = `${Math.floor(targetW)}px`;
-  canvas.style.height = `${Math.floor(targetH)}px`;
+  rpgState.viewTransform = { scale, offsetX, offsetY, dpr, cssW, cssH };
 }
 
 function toggleRpgFullscreen() {
@@ -2158,12 +2167,16 @@ function switchRpgMap(mapId) {
   rpgState.localY = 280;
   rpgState.targetX = rpgState.localX;
   rpgState.targetY = rpgState.localY;
+  rpgState.pendingInteraction = null;
+  rpgState.clickRipple = null;
+  rpgState.lastEngageBtnKey = '';
 
   document.querySelectorAll('.rpg-map-btn').forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-map') === mapId);
   });
 
   spawnMapMonsters(mapId);
+  addRpgFloatingText(rpgState.localX, rpgState.localY - 46, `เข้าสู่ ${RPG_MAPS[mapId].name}`, '#fde047');
   syncPlayerOnlinePresence(true);
 }
 
@@ -2236,18 +2249,26 @@ function initRpgCanvasControls() {
   if (canvas) {
     canvas.addEventListener('pointerdown', (e) => {
       if (!rpgState.hero || rpgState.inCombat) return;
+      syncRpgFullscreenCanvasSize();
       const rect = canvas.getBoundingClientRect();
-      const clickX = ((e.clientX - rect.left) / rect.width) * canvas.width;
-      const clickY = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      const vt = rpgState.viewTransform;
+      const localCssX = e.clientX - rect.left;
+      const localCssY = e.clientY - rect.top;
+      const clickX = (localCssX - vt.offsetX) / (vt.scale || 1);
+      const clickY = (localCssY - vt.offsetY) / (vt.scale || 1);
 
       const mapDef = RPG_MAPS[rpgState.currentMap];
       if (mapDef && Array.isArray(mapDef.npcs)) {
         for (const npc of mapDef.npcs) {
-          if (Math.hypot(clickX - npc.x, clickY - npc.y) <= npc.radius + 18) {
+          if (Math.hypot(clickX - npc.x, clickY - npc.y) <= npc.radius + 22) {
             rpgState.targetX = npc.x;
             rpgState.targetY = npc.y;
+            rpgState.clickRipple = { x: npc.x, y: npc.y, time: Date.now(), color: '#34d399' };
             if (Math.hypot(rpgState.localX - npc.x, rpgState.localY - npc.y) <= 95) {
+              rpgState.pendingInteraction = null;
               interactWithRpgNpc(npc);
+            } else {
+              rpgState.pendingInteraction = { kind: 'npc', target: npc };
             }
             return;
           }
@@ -2255,18 +2276,25 @@ function initRpgCanvasControls() {
       }
 
       for (const mon of rpgState.mapMonsters) {
-        if (Math.hypot(clickX - mon.x, clickY - mon.y) <= 50) {
+        const hitRadius = mon.isBoss ? 72 : 52;
+        if (Math.hypot(clickX - mon.x, clickY - mon.y) <= hitRadius) {
           rpgState.targetX = mon.x;
           rpgState.targetY = mon.y;
-          if (Math.hypot(rpgState.localX - mon.x, rpgState.localY - mon.y) <= 105) {
+          rpgState.clickRipple = { x: mon.x, y: mon.y, time: Date.now(), color: '#f87171' };
+          if (Math.hypot(rpgState.localX - mon.x, rpgState.localY - mon.y) <= (mon.isBoss ? 125 : 105)) {
+            rpgState.pendingInteraction = null;
             startRpgCombatWithMonster(mon);
+          } else {
+            rpgState.pendingInteraction = { kind: 'monster', target: mon };
           }
           return;
         }
       }
 
-      rpgState.targetX = Math.max(45, Math.min(canvas.width - 45, clickX));
-      rpgState.targetY = Math.max(135, Math.min(canvas.height - 40, clickY));
+      rpgState.pendingInteraction = null;
+      rpgState.targetX = Math.max(45, Math.min(RPG_WORLD_W - 40, clickX));
+      rpgState.targetY = Math.max(135, Math.min(RPG_WORLD_H - 40, clickY));
+      rpgState.clickRipple = { x: rpgState.targetX, y: rpgState.targetY, time: Date.now(), color: '#38bdf8' };
     });
   }
 }
@@ -2295,10 +2323,11 @@ function engageNearestRpgTarget() {
   }
 
   let nearestMon = null;
-  let minDist = 115;
+  let minDist = 130;
   for (const mon of rpgState.mapMonsters) {
+    const reach = mon.isBoss ? 130 : 112;
     const d = Math.hypot(rpgState.localX - mon.x, rpgState.localY - mon.y);
-    if (d <= minDist) {
+    if (d <= reach && d < minDist) {
       minDist = d;
       nearestMon = mon;
     }
@@ -2366,6 +2395,59 @@ function startRpgGameLoop() {
   rpgState.animFrameId = requestAnimationFrame(loop);
 }
 
+function updateRpgContextActionButton(mapDef) {
+  const btn = document.getElementById('rpg-engage-btn');
+  if (!btn || !mapDef) return;
+
+  let nextKey = 'idle';
+  let nextHtml = `<i class="fa-solid fa-khanda"></i> โจมตี / คุย NPC`;
+  let cls = 'rpg-btn-engage';
+
+  let nearestNpc = null;
+  let nearestNpcDist = 96;
+  if (Array.isArray(mapDef.npcs)) {
+    for (const npc of mapDef.npcs) {
+      const d = Math.hypot(rpgState.localX - npc.x, rpgState.localY - npc.y);
+      if (d <= nearestNpcDist) {
+        nearestNpcDist = d;
+        nearestNpc = npc;
+      }
+    }
+  }
+
+  let nearestMon = null;
+  let nearestMonDist = 125;
+  for (const mon of rpgState.mapMonsters) {
+    const reach = mon.isBoss ? 125 : 108;
+    const d = Math.hypot(rpgState.localX - mon.x, rpgState.localY - mon.y);
+    if (d <= reach && d < nearestMonDist) {
+      nearestMonDist = d;
+      nearestMon = mon;
+    }
+  }
+
+  if (nearestMon) {
+    nextKey = `mon_${nearestMon.id}`;
+    nextHtml = nearestMon.isBoss
+      ? `<i class="fa-solid fa-dragon"></i> ท้าสู้บอสมังกร!`
+      : `<i class="fa-solid fa-khanda"></i> โจมตีมอนสเตอร์!`;
+    cls = 'rpg-btn-engage in-range';
+  } else if (nearestNpc) {
+    nextKey = `npc_${nearestNpc.id}`;
+    if (nearestNpc.type === 'heal') nextHtml = `<i class="fa-solid fa-fire"></i> พักฟื้น HP เต็ม!`;
+    else if (nearestNpc.type === 'shop') nextHtml = `<i class="fa-solid fa-shield-halved"></i> เปิดร้านค้า`;
+    else if (nearestNpc.type === 'rank') nextHtml = `<i class="fa-solid fa-trophy"></i> ดูอันดับผู้กล้า`;
+    else if (nearestNpc.type === 'portal') nextHtml = `<i class="fa-solid fa-dungeon"></i> วาร์ปแผนที่!`;
+    cls = 'rpg-btn-engage in-range in-range-npc';
+  }
+
+  if (rpgState.lastEngageBtnKey !== nextKey) {
+    rpgState.lastEngageBtnKey = nextKey;
+    btn.className = cls;
+    btn.innerHTML = nextHtml;
+  }
+}
+
 function updateRpgWorldPhysics() {
   if (!rpgState.hero || rpgState.inCombat) return;
   const mapDef = RPG_MAPS[rpgState.currentMap] || RPG_MAPS.forest;
@@ -2378,12 +2460,13 @@ function updateRpgWorldPhysics() {
   if (rpgState.keysPressed['a'] || rpgState.keysPressed['arrowleft']) dx = -1;
   if (rpgState.keysPressed['d'] || rpgState.keysPressed['arrowright']) dx = 1;
 
-  const speed = 3.8;
+  const speed = 4.2;
   let moved = false;
   let nextX = rpgState.localX;
   let nextY = rpgState.localY;
 
   if (dx !== 0 || dy !== 0) {
+    rpgState.pendingInteraction = null;
     const len = Math.hypot(dx, dy) || 1;
     nextX += (dx / len) * speed;
     nextY += (dy / len) * speed;
@@ -2397,11 +2480,38 @@ function updateRpgWorldPhysics() {
     }
     moved = true;
   } else {
-    const dist = Math.hypot(rpgState.targetX - rpgState.localX, rpgState.targetY - rpgState.localY);
+    // Follow moving monster if auto-walking to engage
+    if (rpgState.pendingInteraction && rpgState.pendingInteraction.kind === 'monster') {
+      const mTarget = rpgState.pendingInteraction.target;
+      rpgState.targetX = mTarget.x;
+      rpgState.targetY = mTarget.y;
+    }
+
+    // Smart Auto-Bridge Waypoint: if target is across the chasm/river, steer through bridge automatically!
+    let steerX = rpgState.targetX;
+    let steerY = rpgState.targetY;
+    if (mapDef.chasmX) {
+      const halfW = (mapDef.chasmWidth || 74) / 2 + 12;
+      const bridgeY = mapDef.bridgeY || 280;
+      const bridgeHalfH = (mapDef.bridgeH || 76) / 2 - 12;
+      const heroSide = rpgState.localX < mapDef.chasmX ? -1 : 1;
+      const targetSide = rpgState.targetX < mapDef.chasmX ? -1 : 1;
+      const onBridgeBand = Math.abs(rpgState.localY - bridgeY) <= bridgeHalfH;
+
+      if (heroSide !== targetSide && !onBridgeBand) {
+        steerX = heroSide < 0 ? mapDef.chasmX - halfW - 14 : mapDef.chasmX + halfW + 14;
+        steerY = bridgeY;
+      } else if (heroSide !== targetSide && onBridgeBand) {
+        steerX = targetSide > 0 ? mapDef.chasmX + halfW + 16 : mapDef.chasmX - halfW - 16;
+        steerY = bridgeY;
+      }
+    }
+
+    const dist = Math.hypot(steerX - rpgState.localX, steerY - rpgState.localY);
     if (dist > 4) {
       const step = Math.min(speed, dist);
-      const vx = (rpgState.targetX - rpgState.localX) / dist;
-      const vy = (rpgState.targetY - rpgState.localY) / dist;
+      const vx = (steerX - rpgState.localX) / dist;
+      const vy = (steerY - rpgState.localY) / dist;
       nextX += vx * step;
       nextY += vy * step;
       if (Math.abs(vx) > 0.25) {
@@ -2425,8 +2535,8 @@ function updateRpgWorldPhysics() {
     }
   }
 
-  rpgState.localX = Math.max(45, Math.min(920, rpgState.localX));
-  rpgState.localY = Math.max(135, Math.min(480, rpgState.localY));
+  rpgState.localX = Math.max(45, Math.min(RPG_WORLD_W - 40, rpgState.localX));
+  rpgState.localY = Math.max(135, Math.min(RPG_WORLD_H - 40, rpgState.localY));
   rpgState.isMoving = moved;
 
   if (moved) {
@@ -2436,12 +2546,29 @@ function updateRpgWorldPhysics() {
     rpgState.walkPhase = 0;
   }
 
+  // Trigger auto-interaction upon arriving near clicked monster or NPC
+  if (rpgState.pendingInteraction) {
+    const p = rpgState.pendingInteraction;
+    if (p.kind === 'npc' && Math.hypot(rpgState.localX - p.target.x, rpgState.localY - p.target.y) <= 92) {
+      rpgState.pendingInteraction = null;
+      interactWithRpgNpc(p.target);
+    } else if (p.kind === 'monster') {
+      const reach = p.target.isBoss ? 122 : 102;
+      if (Math.hypot(rpgState.localX - p.target.x, rpgState.localY - p.target.y) <= reach) {
+        rpgState.pendingInteraction = null;
+        startRpgCombatWithMonster(p.target);
+      }
+    }
+  }
+
   const t = Date.now() * 0.002;
   rpgState.mapMonsters.forEach(mon => {
     const amp = mon.isBoss ? 8 : 20;
     mon.x = mon.baseX + Math.sin(t + mon.phase) * amp;
     mon.y = mon.baseY + Math.cos(t * 0.8 + mon.phase) * (amp * 0.65);
   });
+
+  updateRpgContextActionButton(mapDef);
 
   for (let i = rpgState.floatingTexts.length - 1; i >= 0; i--) {
     const ft = rpgState.floatingTexts[i];
@@ -2454,10 +2581,74 @@ function updateRpgWorldPhysics() {
 }
 
 /**
- * Renders the 4 Concept-Sheet Maps (Forest Map, Ice Cave Map, Dark Dungeon Map, Lava Volcano Map)
+ * Renders Biome Ambient Atmospheric Particles (Fireflies, Snowflakes, Dungeon Wisps, Volcanic Embers)
  */
-function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
+function renderRpgAmbientParticles(ctx, mapId, bounds, animTime) {
+  if (!rpgState.ambientParticles || rpgState.ambientParticles.length < 36) {
+    rpgState.ambientParticles = Array.from({ length: 36 }, (_, idx) => ({
+      rx: Math.random(),
+      ry: Math.random(),
+      size: 1.8 + Math.random() * 2.8,
+      speed: 0.015 + Math.random() * 0.03,
+      phase: idx * 0.7 + Math.random() * 6
+    }));
+  }
+
+  const spanW = bounds.maxX - bounds.minX;
+  const spanH = bounds.maxY - bounds.minY;
+
+  ctx.save();
+  rpgState.ambientParticles.forEach(p => {
+    let px = bounds.minX + ((p.rx + animTime * p.speed * 0.35) % 1) * spanW;
+    let py;
+
+    if (mapId === 'forest') {
+      py = bounds.minY + ((p.ry + Math.sin(animTime + p.phase) * 0.04 + 1) % 1) * spanH;
+      const glow = 0.45 + Math.sin(animTime * 3 + p.phase) * 0.4;
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = p.phase % 2 > 1 ? '#fef08a' : '#86efac';
+      ctx.beginPath();
+      ctx.arc(px, py, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mapId === 'ice_cave') {
+      py = bounds.minY + ((p.ry + animTime * p.speed * 1.4) % 1) * spanH;
+      px += Math.sin(animTime * 1.8 + p.phase) * 14;
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(px, py, p.size * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mapId === 'dark_dungeon') {
+      py = bounds.minY + ((1 - ((p.ry + animTime * p.speed * 0.6) % 1))) * spanH;
+      ctx.globalAlpha = 0.35 + Math.sin(animTime * 2.5 + p.phase) * 0.25;
+      ctx.fillStyle = p.phase % 3 > 1 ? '#c084fc' : '#fb923c';
+      ctx.beginPath();
+      ctx.arc(px, py, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mapId === 'lava_volcano') {
+      py = bounds.minY + ((1 - ((p.ry + animTime * p.speed * 1.8) % 1))) * spanH;
+      px += Math.sin(animTime * 3 + p.phase) * 10;
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = p.phase % 2 > 1 ? '#fde047' : '#f97316';
+      ctx.beginPath();
+      ctx.arc(px, py, p.size * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  ctx.restore();
+}
+
+/**
+ * Renders the 4 Concept-Sheet Maps with Seamless Edge-to-Edge Fullscreen Overscan!
+ */
+function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime, bounds) {
   const mapDef = RPG_MAPS[mapId] || RPG_MAPS.forest;
+  const bx = bounds ? bounds.minX : 0;
+  const byTop = bounds ? bounds.minY : 0;
+  const bMaxX = bounds ? bounds.maxX : w;
+  const bMaxY = bounds ? bounds.maxY : h;
+  const bw = bMaxX - bx;
+
   const cx = mapDef.chasmX;
   const cw = mapDef.chasmWidth;
   const rx = cx - cw / 2;
@@ -2465,20 +2656,20 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
   const bh = mapDef.bridgeH;
 
   if (mapId === 'forest') {
-    // --- 1. FOREST MAP (Blue Sky, Distant Castle Silhouette, Rolling Hills, Tiered Grass Cliffs & River) ---
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 125);
-    skyGrad.addColorStop(0, '#38bdf8');
+    // --- 1. FOREST MAP (Seamless Fullscreen Sky, Distant Castle, Rolling Hills, Grass & River) ---
+    const skyGrad = ctx.createLinearGradient(0, byTop, 0, 125);
+    skyGrad.addColorStop(0, '#0ea5e9');
+    skyGrad.addColorStop(0.55, '#38bdf8');
     skyGrad.addColorStop(1, '#bae6fd');
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, w, 125);
+    ctx.fillRect(bx, byTop, bw, 125 - byTop);
 
-    // Distant Fairytale Castle Silhouette (Center-Left Horizon like Concept Sheet)
+    // Distant Fairytale Castle Silhouette
     ctx.fillStyle = '#60a5fa';
     ctx.fillRect(450, 52, 46, 55);
     ctx.fillRect(442, 40, 14, 67);
     ctx.fillRect(490, 42, 14, 65);
     ctx.fillRect(465, 28, 16, 79);
-    // Castle spire roofs
     ctx.fillStyle = '#3b82f6';
     ctx.beginPath();
     ctx.moveTo(440, 40); ctx.lineTo(449, 24); ctx.lineTo(458, 40);
@@ -2486,26 +2677,26 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
     ctx.moveTo(488, 42); ctx.lineTo(497, 26); ctx.lineTo(506, 42);
     ctx.fill();
 
-    // Rolling Green Hills on Horizon
+    // Rolling Green Hills extending seamlessly across full width
     ctx.fillStyle = '#4ade80';
     ctx.beginPath();
-    ctx.moveTo(0, 125);
-    ctx.quadraticCurveTo(180, 65, 380, 115);
-    ctx.quadraticCurveTo(560, 75, 760, 112);
-    ctx.quadraticCurveTo(880, 80, w, 115);
-    ctx.lineTo(w, 125);
+    ctx.moveTo(bx, 125);
+    for (let hx = Math.floor(bx / 240) * 240; hx <= bMaxX + 240; hx += 240) {
+      ctx.quadraticCurveTo(hx + 120, 72, hx + 240, 114);
+    }
+    ctx.lineTo(bMaxX, 125);
     ctx.closePath();
     ctx.fill();
 
-    // Lush Green Grass Ground & Tiered Dirt Ledges
+    // Lush Green Grass Ground extending edge-to-edge
     ctx.fillStyle = '#22c55e';
-    ctx.fillRect(0, 115, w, h - 115);
+    ctx.fillRect(bx, 115, bw, bMaxY - 115);
 
-    // Dirt Cliff Ledge Band at top & middle
+    // Dirt Cliff Ledge Band
     ctx.fillStyle = '#78350f';
-    ctx.fillRect(0, 115, w, 24);
+    ctx.fillRect(bx, 115, bw, 24);
     ctx.fillStyle = '#4ade80';
-    ctx.fillRect(0, 112, w, 8);
+    ctx.fillRect(bx, 112, bw, 8);
 
     // Dirt footpath
     ctx.fillStyle = '#b45309';
@@ -2513,15 +2704,15 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
     ctx.fillStyle = '#d97706';
     ctx.fillRect(40, mapDef.bridgeY - 26, w - 80, 52);
 
-    // Forest River & Wooden Bridge
+    // Forest River extending down to bottom edge
     ctx.fillStyle = '#a16207';
-    ctx.fillRect(rx - 6, 115, cw + 12, h - 115);
+    ctx.fillRect(rx - 6, 115, cw + 12, bMaxY - 115);
     ctx.fillStyle = '#0284c7';
-    ctx.fillRect(rx, 115, cw, h - 115);
+    ctx.fillRect(rx, 115, cw, bMaxY - 115);
 
     const waveOffset = (animTime * 45) % 44;
     ctx.fillStyle = '#7dd3fc';
-    for (let wy = 120; wy < h; wy += 44) {
+    for (let wy = 120; wy < bMaxY; wy += 44) {
       ctx.fillRect(rx + 12, wy + waveOffset, 18, 4);
       ctx.fillRect(rx + cw - 28, wy + waveOffset + 18, 16, 4);
     }
@@ -2529,6 +2720,8 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
     // Wooden Plank Bridge
     ctx.fillStyle = '#78350f';
     ctx.fillRect(rx - 12, by, cw + 24, bh);
+    ctx.strokeStyle = '#181020';
+    ctx.lineWidth = 2;
     ctx.strokeRect(rx - 12, by, cw + 24, bh);
     ctx.fillStyle = '#b45309';
     for (let px = rx - 8; px < rx + cw + 8; px += 12) {
@@ -2536,30 +2729,30 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
     }
 
   } else if (mapId === 'ice_cave') {
-    // --- 2. ICE CAVE MAP (Dark Blue Cavern, Hanging Icicles, Snow Ground, Frozen Chasm & Stone Arch Bridge) ---
+    // --- 2. ICE CAVE MAP (Seamless Cavern, Icicles, Snow Floor & Frozen Chasm) ---
     ctx.fillStyle = '#082f49';
-    ctx.fillRect(0, 0, w, 130);
+    ctx.fillRect(bx, byTop, bw, 130 - byTop);
 
-    // Hanging Sharp Icicles / Stalactites from Cave Ceiling
+    // Hanging Sharp Icicles across full screen width
     ctx.fillStyle = '#38bdf8';
-    for (let ix = 0; ix < w; ix += 34) {
-      const ih = 38 + ((ix * 17) % 45);
+    const startIx = Math.floor(bx / 34) * 34;
+    for (let ix = startIx; ix < bMaxX + 34; ix += 34) {
+      const ih = 38 + (Math.abs(ix * 17) % 45);
       ctx.beginPath();
-      ctx.moveTo(ix, 0);
+      ctx.moveTo(ix, byTop);
       ctx.lineTo(ix + 17, ih);
-      ctx.lineTo(ix + 34, 0);
+      ctx.lineTo(ix + 34, byTop);
       ctx.closePath();
       ctx.fill();
     }
 
     // Snow-Covered Cavern Floor
     ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(0, 125, w, h - 125);
-    // Blue rock cliff wall at top & bottom
+    ctx.fillRect(bx, 125, bw, bMaxY - 125);
     ctx.fillStyle = '#1e3a8a';
-    ctx.fillRect(0, 122, w, 18);
+    ctx.fillRect(bx, 122, bw, 18);
     ctx.fillStyle = '#f0f9ff';
-    ctx.fillRect(0, 118, w, 9);
+    ctx.fillRect(bx, 118, bw, 9);
 
     // Icy Path
     ctx.fillStyle = '#bae6fd';
@@ -2567,13 +2760,12 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
 
     // Frozen River Chasm
     ctx.fillStyle = '#0369a1';
-    ctx.fillRect(rx - 6, 125, cw + 12, h - 125);
+    ctx.fillRect(rx - 6, 125, cw + 12, bMaxY - 125);
     ctx.fillStyle = '#0ea5e9';
-    ctx.fillRect(rx, 125, cw, h - 125);
-    // Ice sheen lines
+    ctx.fillRect(rx, 125, cw, bMaxY - 125);
     ctx.strokeStyle = '#e0f2fe';
     ctx.lineWidth = 2;
-    for (let iy = 140; iy < h; iy += 50) {
+    for (let iy = 140; iy < bMaxY; iy += 50) {
       ctx.beginPath();
       ctx.moveTo(rx + 10, iy);
       ctx.lineTo(rx + cw - 12, iy + 18);
@@ -2583,18 +2775,19 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
     // Snow-Covered Stone Arch Bridge
     ctx.fillStyle = '#475569';
     ctx.fillRect(rx - 12, by, cw + 24, bh);
+    ctx.strokeStyle = '#181020';
     ctx.strokeRect(rx - 12, by, cw + 24, bh);
     ctx.fillStyle = '#f0f9ff';
     ctx.fillRect(rx - 12, by, cw + 24, 8);
 
   } else if (mapId === 'dark_dungeon') {
-    // --- 3. DARK DUNGEON MAP (Purple-Grey Brick Walls, Stone Arches, Spiked Pit & Stone Bridge) ---
+    // --- 3. DARK DUNGEON MAP (Seamless Brick Arches, Flagstone Floor & Spiked Pit) ---
     ctx.fillStyle = '#1e1b2e';
-    ctx.fillRect(0, 0, w, 130);
+    ctx.fillRect(bx, byTop, bw, 130 - byTop);
 
-    // Stone Brick Wall Arches at top
     ctx.fillStyle = '#312c47';
-    for (let ax = 20; ax < w; ax += 120) {
+    const startAx = Math.floor(bx / 120) * 120 + 20;
+    for (let ax = startAx; ax < bMaxX + 120; ax += 120) {
       ctx.fillRect(ax, 15, 95, 110);
       ctx.fillStyle = '#151221';
       ctx.beginPath();
@@ -2606,11 +2799,12 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
       ctx.fillStyle = '#312c47';
     }
 
-    // Dungeon Flagstone Floor
+    // Dungeon Flagstone Floor extending edge-to-edge
     const tileSize = 40;
-    for (let gx = 0; gx < w; gx += tileSize) {
-      for (let gy = 125; gy < h; gy += tileSize) {
-        const isEven = ((gx / tileSize) + Math.floor(gy / tileSize)) % 2 === 0;
+    const startGx = Math.floor(bx / tileSize) * tileSize;
+    for (let gx = startGx; gx < bMaxX; gx += tileSize) {
+      for (let gy = 125; gy < bMaxY; gy += tileSize) {
+        const isEven = (Math.floor(gx / tileSize) + Math.floor(gy / tileSize)) % 2 === 0;
         ctx.fillStyle = isEven ? '#3b3354' : '#322b47';
         ctx.fillRect(gx, gy, tileSize, tileSize);
         ctx.strokeStyle = '#221d33';
@@ -2621,10 +2815,9 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
 
     // Spiked Dungeon Pit Chasm
     ctx.fillStyle = '#0f0c1a';
-    ctx.fillRect(rx - 4, 125, cw + 8, h - 125);
-    // Iron Floor Spikes inside pit
+    ctx.fillRect(rx - 4, 125, cw + 8, bMaxY - 125);
     ctx.fillStyle = '#94a3b8';
-    for (let sy = 145; sy < h - 20; sy += 34) {
+    for (let sy = 145; sy < bMaxY - 20; sy += 34) {
       for (let sx = rx + 8; sx < rx + cw - 10; sx += 16) {
         ctx.beginPath();
         ctx.moveTo(sx, sy + 14);
@@ -2643,14 +2836,15 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
     ctx.strokeRect(rx - 12, by, cw + 24, bh);
 
   } else if (mapId === 'lava_volcano') {
-    // --- 4. LAVA VOLCANO MAP (Erupting Volcano Sky, Lava Waterfall, Bubbling Lava River & Rope Bridge) ---
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 130);
-    skyGrad.addColorStop(0, '#3b1528');
+    // --- 4. LAVA VOLCANO MAP (Seamless Volcano Sky, Lava River & Rope Bridge) ---
+    const skyGrad = ctx.createLinearGradient(0, byTop, 0, 130);
+    skyGrad.addColorStop(0, '#2a0d1d');
+    skyGrad.addColorStop(0.5, '#3b1528');
     skyGrad.addColorStop(1, '#7c2d12');
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, w, 130);
+    ctx.fillRect(bx, byTop, bw, 130 - byTop);
 
-    // Erupting Volcano Mountain in Background (Right-Center like Concept Sheet!)
+    // Erupting Volcano Mountain in Background
     ctx.fillStyle = '#451a1c';
     ctx.beginPath();
     ctx.moveTo(520, 130);
@@ -2673,32 +2867,31 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Dark Obsidian Volcanic Rock Ground
+    // Dark Obsidian Volcanic Rock Ground extending edge-to-edge
     ctx.fillStyle = '#2e1f27';
-    ctx.fillRect(0, 125, w, h - 125);
+    ctx.fillRect(bx, 125, bw, bMaxY - 125);
     ctx.fillStyle = '#4a323e';
     ctx.fillRect(40, mapDef.bridgeY - 28, w - 80, 56);
 
     // Molten Lava Chasm & Cascading Lava Waterfall
     ctx.fillStyle = '#450a0a';
-    ctx.fillRect(rx - 8, 125, cw + 16, h - 125);
+    ctx.fillRect(rx - 8, 125, cw + 16, bMaxY - 125);
 
     const lavaGrad = ctx.createLinearGradient(rx, 0, rx + cw, 0);
     lavaGrad.addColorStop(0, '#dc2626');
     lavaGrad.addColorStop(0.5, '#f97316');
     lavaGrad.addColorStop(1, '#dc2626');
     ctx.fillStyle = lavaGrad;
-    ctx.fillRect(rx, 125, cw, h - 125);
+    ctx.fillRect(rx, 125, cw, bMaxY - 125);
 
-    // Animated Bright Yellow Lava Bubbles & Waterfall Streams
     const lavaFlow = (animTime * 55) % 46;
     ctx.fillStyle = '#fde047';
-    for (let ly = 125; ly < h; ly += 46) {
+    for (let ly = 125; ly < bMaxY; ly += 46) {
       ctx.fillRect(rx + 14, ly + lavaFlow, 14, 18);
       ctx.fillRect(rx + cw - 28, ly + lavaFlow + 20, 14, 16);
     }
 
-    // Wooden Rope Suspension Bridge over the Lava Chasm (just like Concept Sheet!)
+    // Wooden Rope Suspension Bridge over the Lava Chasm
     ctx.fillStyle = '#78350f';
     ctx.fillRect(rx - 14, by + 6, cw + 28, bh - 12);
     ctx.fillStyle = '#b45309';
@@ -2708,7 +2901,6 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
       ctx.lineWidth = 1.5;
       ctx.strokeRect(px, by + 4, 9, bh - 8);
     }
-    // Bridge Wooden Posts & Rope Cables
     ctx.fillStyle = '#451a03';
     ctx.fillRect(rx - 14, by - 6, 8, 16);
     ctx.fillRect(rx + cw + 6, by - 6, 8, 16);
@@ -2728,16 +2920,49 @@ function renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime) {
 function renderRpgWorldCanvas() {
   const canvas = document.getElementById('rpg-world-canvas');
   if (!canvas) return;
+  syncRpgFullscreenCanvasSize();
+
   const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
+  const vt = rpgState.viewTransform;
   const animTime = Date.now() * 0.001;
 
   const mapId = RPG_MAPS[rpgState.currentMap] ? rpgState.currentMap : 'forest';
   const mapDef = RPG_MAPS[mapId];
 
-  // 1. Render Concept-Sheet 2D Map Environment (Sky, Background, Cliffs, River/Lava & Bridge)
-  renderRpgConceptMapEnvironment(ctx, mapId, w, h, animTime);
+  // Clear and apply crisp DPR + uniform centered viewport transform
+  ctx.setTransform(vt.dpr, 0, 0, vt.dpr, 0, 0);
+  ctx.clearRect(0, 0, vt.cssW, vt.cssH);
+
+  ctx.save();
+  ctx.translate(vt.offsetX, vt.offsetY);
+  ctx.scale(vt.scale, vt.scale);
+
+  const worldBounds = {
+    minX: -vt.offsetX / vt.scale - 8,
+    maxX: (vt.cssW - vt.offsetX) / vt.scale + 8,
+    minY: -vt.offsetY / vt.scale - 8,
+    maxY: (vt.cssH - vt.offsetY) / vt.scale + 8
+  };
+
+  // 1. Render Seamless Edge-to-Edge Concept-Sheet 2D Map Environment
+  renderRpgConceptMapEnvironment(ctx, mapId, RPG_WORLD_W, RPG_WORLD_H, animTime, worldBounds);
+
+  // 1.5 Click-to-Walk Ground Ripple Indicator
+  if (rpgState.clickRipple) {
+    const elapsed = (Date.now() - rpgState.clickRipple.time) / 550;
+    if (elapsed >= 1) {
+      rpgState.clickRipple = null;
+    } else {
+      ctx.save();
+      ctx.strokeStyle = rpgState.clickRipple.color || '#38bdf8';
+      ctx.globalAlpha = 1 - elapsed;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(rpgState.clickRipple.x, rpgState.clickRipple.y + 12, 8 + elapsed * 24, 4 + elapsed * 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 
   // 2. Collect All Y-Sorted Entities (2D Trees, Props, NPCs, Monsters/Boss, Online Classmates, Local Hero)
   const renderQueue = [];
@@ -2754,19 +2979,45 @@ function renderRpgWorldCanvas() {
   if (Array.isArray(mapDef.npcs)) {
     mapDef.npcs.forEach(npc => {
       const dist = Math.hypot(rpgState.localX - npc.x, rpgState.localY - npc.y);
+      const isNear = dist <= 95;
       renderQueue.push({
         sortY: npc.y,
-        draw: () => draw2dNpcObject(ctx, npc, dist <= 95, animTime)
+        draw: () => {
+          if (isNear) {
+            ctx.save();
+            ctx.strokeStyle = '#34d399';
+            ctx.globalAlpha = 0.55 + Math.sin(animTime * 6) * 0.3;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(npc.x, npc.y + 14, 28 + Math.sin(animTime * 5) * 3, 11, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          draw2dNpcObject(ctx, npc, isNear, animTime);
+        }
       });
     });
   }
 
   rpgState.mapMonsters.forEach(mon => {
+    const reach = mon.isBoss ? 125 : 105;
     const dist = Math.hypot(rpgState.localX - mon.x, rpgState.localY - mon.y);
-    const isNear = dist <= 105;
+    const isNear = dist <= reach;
     renderQueue.push({
       sortY: mon.y,
       draw: () => {
+        if (isNear || mon.isBoss) {
+          ctx.save();
+          ctx.strokeStyle = mon.isBoss ? '#facc15' : '#f87171';
+          ctx.globalAlpha = isNear ? (0.65 + Math.sin(animTime * 7) * 0.3) : 0.35;
+          ctx.lineWidth = mon.isBoss ? 3 : 2.2;
+          const rxRing = mon.isBoss ? 52 : 28;
+          ctx.beginPath();
+          ctx.ellipse(mon.x, mon.y + (mon.isBoss ? 26 : 16), rxRing + Math.sin(animTime * 5) * 3, rxRing * 0.36, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         draw2dMonsterSprite(ctx, mon.x, mon.y, mon.spriteType || 'slime', animTime + mon.phase, mon.isBoss ? 1.45 : 1.1);
         ctx.save();
         ctx.font = "800 12px 'Sarabun', sans-serif";
@@ -2828,17 +3079,22 @@ function renderRpgWorldCanvas() {
   renderQueue.sort((a, b) => a.sortY - b.sortY);
   renderQueue.forEach(item => item.draw());
 
-  // 3. Map Title Banner (Top-Left)
-  ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-  ctx.beginPath();
-  ctx.roundRect(12, 10, 340, 28, 8);
-  ctx.fill();
-  ctx.font = "800 13px 'Sarabun', sans-serif";
-  ctx.fillStyle = '#fde047';
-  ctx.textAlign = 'left';
-  ctx.fillText(mapDef.name, 22, 29);
-  ctx.restore();
+  // 2.5 Ambient Biome Atmospheric Particles
+  renderRpgAmbientParticles(ctx, mapId, worldBounds, animTime);
+
+  // 3. Map Title Banner (Top-Left in normal mode; unobtrusive in fullscreen)
+  if (!rpgState.isFullscreen) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(12, 10, 340, 28, 8);
+    ctx.fill();
+    ctx.font = "800 13px 'Sarabun', sans-serif";
+    ctx.fillStyle = '#fde047';
+    ctx.textAlign = 'left';
+    ctx.fillText(mapDef.name, 22, 29);
+    ctx.restore();
+  }
 
   // 4. Floating Texts
   rpgState.floatingTexts.forEach(ft => {
@@ -2850,6 +3106,8 @@ function renderRpgWorldCanvas() {
     ctx.fillText(ft.text, ft.x, ft.y);
     ctx.restore();
   });
+
+  ctx.restore();
 }
 
 function drawHeroNameAndChatTag(ctx, x, y, name, level, isSelf, chatText) {
@@ -2905,6 +3163,12 @@ function renderRpgBattleSpritesCanvas() {
 function startRpgCombatWithMonster(monster) {
   if (!rpgState.hero || !monster) return;
   rpgState.inCombat = true;
+  rpgState.keysPressed = {};
+  rpgState.moveDirX = 0;
+  rpgState.moveDirY = 0;
+  rpgState.pendingInteraction = null;
+  rpgState.targetX = rpgState.localX;
+  rpgState.targetY = rpgState.localY;
   rpgState.activeMonster = monster;
   rpgState.monsterMaxHp = monster.hp;
   rpgState.monsterHp = monster.hp;

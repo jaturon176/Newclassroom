@@ -5084,9 +5084,10 @@ body.role-student #nav-users {
   }
 }
 
-/* RPG Fullscreen Play Mode (Desktop + iPad/iOS Safari Fallback) */
+/* RPG Fullscreen Play Mode - Pro Edge-to-Edge Game Engine HUD */
 body.rpg-is-fullscreen {
   overflow: hidden !important;
+  touch-action: none;
 }
 
 .rpg-main-container.rpg-fullscreen-active {
@@ -5099,42 +5100,146 @@ body.rpg-is-fullscreen {
   margin: 0 !important;
   border-radius: 0 !important;
   border: none !important;
-  display: flex !important;
-  flex-direction: column !important;
-  background: #090d16 !important;
+  display: block !important;
+  background: #050810 !important;
   box-shadow: none !important;
-}
-
-.rpg-main-container.rpg-fullscreen-active .rpg-hud-topbar {
-  flex-shrink: 0;
-  padding: 6px 12px;
-  gap: 6px;
-}
-
-.rpg-main-container.rpg-fullscreen-active .rpg-map-nav-bar {
-  flex-shrink: 0;
-  padding: 5px 12px;
-  gap: 6px;
+  overflow: hidden !important;
 }
 
 .rpg-main-container.rpg-fullscreen-active .rpg-canvas-wrapper {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  height: 100%;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #050810 !important;
+  display: block !important;
 }
 
 .rpg-main-container.rpg-fullscreen-active #rpg-world-canvas {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 10px;
-  box-shadow: 0 0 35px rgba(0, 0, 0, 0.7);
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  display: block !important;
+}
+
+/* Floating Translucent Glass Top HUD in Fullscreen */
+.rpg-main-container.rpg-fullscreen-active .rpg-hud-topbar {
+  position: absolute !important;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  z-index: 15;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-hud-topbar > div {
+  pointer-events: auto;
+  background: rgba(9, 13, 26, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-hud-avatar {
+  width: 38px;
+  height: 38px;
+  font-size: 1.25rem;
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-bar-wrap {
+  width: 126px;
+  height: 16px;
+}
+
+/* Floating Glass Bottom-Center Map & Chat Dock in Fullscreen */
+.rpg-main-container.rpg-fullscreen-active .rpg-map-nav-bar {
+  position: absolute !important;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  background: rgba(9, 13, 26, 0.72) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 16px;
+  padding: 6px 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  max-width: calc(100vw - 340px);
+  justify-content: center;
+  gap: 6px;
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-touch-controls {
+  bottom: 16px;
+  left: 18px;
+  right: 18px;
+  z-index: 16;
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-dpad-btn {
+  background: rgba(9, 13, 26, 0.68);
+  border-color: rgba(148, 163, 184, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
 }
 
 .rpg-main-container.rpg-fullscreen-active .rpg-combat-overlay {
+  z-index: 30;
   overflow-y: auto;
+  padding: 20px;
+}
+
+/* Pro Context-Aware Action Button States */
+@keyframes rpgEngagePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.55), 0 6px 18px rgba(239, 68, 68, 0.5); transform: scale(1); }
+  50% { box-shadow: 0 0 0 9px rgba(250, 204, 21, 0), 0 8px 24px rgba(239, 68, 68, 0.7); transform: scale(1.04); }
+}
+
+.rpg-btn-engage {
+  transition: transform 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rpg-btn-engage.in-range {
+  animation: rpgEngagePulse 1.35s ease-in-out infinite;
+  border-color: #fde047 !important;
+}
+
+.rpg-btn-engage.in-range-npc {
+  background: linear-gradient(135deg, #059669, #0d9488) !important;
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.55) !important;
+}
+
+@media (max-width: 1120px) {
+  .rpg-main-container.rpg-fullscreen-active .rpg-map-nav-bar {
+    bottom: auto;
+    top: 76px;
+    max-width: calc(100vw - 24px);
+    padding: 4px 8px;
+  }
+  .rpg-main-container.rpg-fullscreen-active .rpg-map-btn {
+    font-size: 0.7rem;
+    padding: 3px 7px;
+  }
+  .rpg-main-container.rpg-fullscreen-active .rpg-chat-pill {
+    display: none;
+  }
 }
