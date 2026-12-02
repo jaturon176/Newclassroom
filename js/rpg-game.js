@@ -467,7 +467,9 @@ const rpgState = {
   lastQuestionText: '',
   combatCombo: 0,
   quizTimerInterval: null,
-  quizRemainingSec: RPG_QUIZ_TIME_LIMIT_SEC
+  quizRemainingSec: RPG_QUIZ_TIME_LIMIT_SEC,
+  isFullscreen: false,
+  usedNativeFullscreen: false
 };
 
 /* =============================================================
@@ -1686,6 +1688,7 @@ window.onEnterRpgGameView = function() {
 
 window.onLeaveRpgGameView = function() {
   rpgState.isActiveView = false;
+  exitRpgFullscreen();
   if (rpgState.animFrameId) {
     cancelAnimationFrame(rpgState.animFrameId);
     rpgState.animFrameId = null;
@@ -1693,6 +1696,105 @@ window.onLeaveRpgGameView = function() {
   clearRpgQuizTimer();
   removePlayerOnlinePresence();
 };
+
+function updateRpgFullscreenButtonUI() {
+  const btn = document.getElementById('rpg-fullscreen-btn');
+  if (!btn) return;
+  if (rpgState.isFullscreen) {
+    btn.style.background = 'linear-gradient(135deg, #ea580c, #dc2626)';
+    btn.style.borderColor = '#fca5a5';
+    btn.innerHTML = `<i class="fa-solid fa-compress"></i> ออกจากเต็มจอ`;
+  } else {
+    btn.style.background = 'linear-gradient(135deg, #0284c7, #0369a1)';
+    btn.style.borderColor = '#38bdf8';
+    btn.innerHTML = `<i class="fa-solid fa-expand"></i> เต็มหน้าจอ`;
+  }
+}
+
+function syncRpgFullscreenCanvasSize() {
+  const canvas = document.getElementById('rpg-world-canvas');
+  const wrapper = canvas ? canvas.parentElement : null;
+  if (!canvas || !wrapper) return;
+
+  if (!rpgState.isFullscreen) {
+    canvas.style.width = '';
+    canvas.style.height = '';
+    return;
+  }
+
+  const availW = Math.max(240, wrapper.clientWidth - 8);
+  const availH = Math.max(160, wrapper.clientHeight - 8);
+  const ratio = 960 / 520;
+
+  let targetW = availW;
+  let targetH = targetW / ratio;
+  if (targetH > availH) {
+    targetH = availH;
+    targetW = targetH * ratio;
+  }
+
+  canvas.style.width = `${Math.floor(targetW)}px`;
+  canvas.style.height = `${Math.floor(targetH)}px`;
+}
+
+function toggleRpgFullscreen() {
+  if (rpgState.isFullscreen) {
+    exitRpgFullscreen();
+  } else {
+    enterRpgFullscreen();
+  }
+}
+
+function enterRpgFullscreen() {
+  const stage = document.getElementById('rpg-main-stage');
+  if (!stage) return;
+
+  rpgState.isFullscreen = true;
+  rpgState.usedNativeFullscreen = false;
+  stage.classList.add('rpg-fullscreen-active');
+  document.body.classList.add('rpg-is-fullscreen');
+  updateRpgFullscreenButtonUI();
+
+  const rootEl = document.documentElement;
+  const reqFs = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen || rootEl.msRequestFullscreen;
+  if (typeof reqFs === 'function') {
+    try {
+      const p = reqFs.call(rootEl);
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          rpgState.usedNativeFullscreen = true;
+          requestAnimationFrame(syncRpgFullscreenCanvasSize);
+        }).catch(() => {
+          // iOS Safari or restricted iframe: CSS fullscreen remains active
+          requestAnimationFrame(syncRpgFullscreenCanvasSize);
+        });
+      } else {
+        rpgState.usedNativeFullscreen = true;
+      }
+    } catch (e) {}
+  }
+
+  requestAnimationFrame(syncRpgFullscreenCanvasSize);
+  setTimeout(syncRpgFullscreenCanvasSize, 180);
+}
+
+function exitRpgFullscreen() {
+  const stage = document.getElementById('rpg-main-stage');
+  rpgState.isFullscreen = false;
+  rpgState.usedNativeFullscreen = false;
+  if (stage) stage.classList.remove('rpg-fullscreen-active');
+  document.body.classList.remove('rpg-is-fullscreen');
+  updateRpgFullscreenButtonUI();
+  syncRpgFullscreenCanvasSize();
+
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+  if (fsEl) {
+    const exitFs = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    if (typeof exitFs === 'function') {
+      try { exitFs.call(document); } catch (e) {}
+    }
+  }
+}
 
 function subscribeToRoomOnlinePlayers() {
   const roomKey = getRpgRoomKey();
@@ -1770,6 +1872,7 @@ function updateRpgServerStatusUI() {
   const mainStage = document.getElementById('rpg-main-stage');
 
   if (isStudent && !isOpen) {
+    exitRpgFullscreen();
     if (closedBanner) closedBanner.style.display = 'block';
     if (createScreen) createScreen.style.display = 'none';
     if (mainStage) mainStage.style.display = 'none';
@@ -1901,6 +2004,7 @@ function selectRpgHeroClass(rawJobId) {
 }
 
 function openRpgChangeClassScreen() {
+  exitRpgFullscreen();
   const createScreen = document.getElementById('rpg-create-char-screen');
   const mainStage = document.getElementById('rpg-main-stage');
   if (createScreen) createScreen.style.display = 'block';
@@ -2090,6 +2194,10 @@ function initRpgCanvasControls() {
   rpgControlsInitialized = true;
 
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && rpgState.isFullscreen && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      exitRpgFullscreen();
+      return;
+    }
     if (!rpgState.isActiveView || rpgState.inCombat) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
@@ -2100,6 +2208,22 @@ function initRpgCanvasControls() {
     } else if (k === ' ' || k === 'enter') {
       engageNearestRpgTarget();
       e.preventDefault();
+    }
+  });
+
+  const handleNativeFsChange = () => {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    if (!fsEl && rpgState.isFullscreen && rpgState.usedNativeFullscreen) {
+      exitRpgFullscreen();
+    } else if (rpgState.isFullscreen) {
+      requestAnimationFrame(syncRpgFullscreenCanvasSize);
+    }
+  };
+  document.addEventListener('fullscreenchange', handleNativeFsChange);
+  document.addEventListener('webkitfullscreenchange', handleNativeFsChange);
+  window.addEventListener('resize', () => {
+    if (rpgState.isFullscreen) {
+      syncRpgFullscreenCanvasSize();
     }
   });
 

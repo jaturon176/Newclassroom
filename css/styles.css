@@ -5083,3 +5083,58 @@ body.role-student #nav-users {
     grid-template-columns: 1fr;
   }
 }
+
+/* RPG Fullscreen Play Mode (Desktop + iPad/iOS Safari Fallback) */
+body.rpg-is-fullscreen {
+  overflow: hidden !important;
+}
+
+.rpg-main-container.rpg-fullscreen-active {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  z-index: 950 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: #090d16 !important;
+  box-shadow: none !important;
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-hud-topbar {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  gap: 6px;
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-map-nav-bar {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  gap: 6px;
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-canvas-wrapper {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rpg-main-container.rpg-fullscreen-active #rpg-world-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 10px;
+  box-shadow: 0 0 35px rgba(0, 0, 0, 0.7);
+}
+
+.rpg-main-container.rpg-fullscreen-active .rpg-combat-overlay {
+  overflow-y: auto;
+}
