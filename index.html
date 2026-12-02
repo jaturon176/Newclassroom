@@ -16,7 +16,7 @@
   
   <!-- FontAwesome 6.5.1 Icons CDN -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-  <link rel="stylesheet" href="css/styles.css?v=8.23.0">
+  <link rel="stylesheet" href="css/styles.css?v=8.24.0">
 
   <!-- Firebase JS SDK (Compat version for smooth Realtime DB access) -->
   <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
@@ -729,7 +729,7 @@
               <div style="display:flex; align-items:center; gap:6px;">
                 <label style="font-size:0.82rem; font-weight:700; color:#e2e8f0;">แหล่งโจทย์มอนสเตอร์:</label>
                 <select id="rpg-quiz-source-select" class="form-control" onchange="changeRpgQuizSource(this.value)" style="width:auto; min-width:210px; padding:4px 10px; font-size:0.82rem; font-weight:700; border-radius:8px; background:#0f172a; color:#f8fafc; border-color:#475569;">
-                  <option value="all">-- รวมข้อสอบปรนัยในระบบ + คลังโจทย์คอมพิวเตอร์ --</option>
+                  <option value="all">-- รวมข้อสอบปรนัยในระบบ + คลังโจทย์ทั้งหมด (Flowchart + Arduino & IoT) --</option>
                 </select>
               </div>
             </div>
@@ -782,8 +782,8 @@
               <div class="rpg-class-card" onclick="selectRpgHeroClass('archer')" id="rpg-class-card-archer">
                 <canvas id="rpg-preview-archer" width="110" height="110" style="background:radial-gradient(circle, rgba(16,185,129,0.28), rgba(15,23,42,0.92)); border-radius:50%; border:2.5px solid #10b981;"></canvas>
                 <h4 style="color:#fff; font-weight:800; margin:8px 0 4px;">🏹 Archer (นักธนูพงไพร)</h4>
-                <span class="badge badge-green" style="font-size:0.74rem; margin-bottom:8px;">คริติคอล 35% • เพิ่มเวลาคิด +5 วิ</span>
-                <p style="font-size:0.8rem; color:#cbd5e1; line-height:1.4; margin-bottom:10px;">พลังชีวิต 115 | โจมตี 24 | ป้องกัน 10<br>สกิล: <strong>ศรสายลมพิฆาต</strong> (โอกาสคริติคอล ×1.8 + เพิ่มเวลาทำโจทย์ +5 วินาที)</p>
+                <span class="badge badge-green" style="font-size:0.74rem; margin-bottom:8px;">คริติคอล 35% • ยิงไว +20% ดาเมจ</span>
+                <p style="font-size:0.8rem; color:#cbd5e1; line-height:1.4; margin-bottom:10px;">พลังชีวิต 115 | โจมตี 24 | ป้องกัน 10<br>สกิล: <strong>ศรสายลมพิฆาต</strong> (โอกาสคริติคอล ×1.75 + โบนัสยิงไว +20% เมื่อตอบภายใน 7 วิ)</p>
                 <button type="button" class="btn btn-sm btn-primary" style="width:100%; border-radius:8px; font-weight:800; background:linear-gradient(135deg,#16a34a,#15803d); border:none;">เลือก Archer</button>
               </div>
 
@@ -956,13 +956,16 @@
 
                   <!-- Quiz Question Panel (Shown when attacking) -->
                   <div id="rpg-battle-quiz-box" class="rpg-battle-quiz-box" style="display:none;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:6px;">
                       <span class="badge badge-blue" style="font-size:0.76rem; font-weight:800;">
                         <i class="fa-solid fa-bolt"></i> ตอบคำถามเพื่อปล่อยท่าโจมตี!
                       </span>
-                      <span id="rpg-quiz-timer-badge" class="badge badge-yellow" style="font-size:0.8rem; font-weight:800;">
-                        <i class="fa-regular fa-clock"></i> เวลา 20 วินาที
+                      <span id="rpg-quiz-timer-badge" class="badge badge-yellow" style="font-size:0.82rem; font-weight:800;">
+                        <i class="fa-regular fa-clock"></i> เหลือเวลา 15 / 15 วินาที
                       </span>
+                    </div>
+                    <div style="width:100%; height:7px; background:#0f172a; border-radius:999px; overflow:hidden; margin-bottom:8px; border:1px solid #334155;">
+                      <div id="rpg-quiz-timer-bar" style="width:100%; height:100%; background:linear-gradient(90deg, #facc15, #22c55e); transition:width 0.9s linear;"></div>
                     </div>
                     <div id="rpg-battle-question-text" style="font-size:1rem; font-weight:800; color:#ffffff; background:#0f172a; padding:10px 14px; border-radius:10px; border:1px solid #334155; margin-bottom:10px; line-height:1.45;">
                       คำถาม...
@@ -2312,9 +2315,9 @@
 
 
   <!-- JS Scripts with Cache-Busting -->
-  <script src="js/firebase-config.js?v=8.23.0"></script>
-  <script src="js/cloudinary.js?v=8.23.0"></script>
-  <script src="js/app.js?v=8.23.0"></script>
-  <script src="js/rpg-game.js?v=8.23.0"></script>
+  <script src="js/firebase-config.js?v=8.24.0"></script>
+  <script src="js/cloudinary.js?v=8.24.0"></script>
+  <script src="js/app.js?v=8.24.0"></script>
+  <script src="js/rpg-game.js?v=8.24.0"></script>
 </body>
 </html>

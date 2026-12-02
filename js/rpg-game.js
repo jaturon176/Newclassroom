@@ -41,7 +41,7 @@ const RPG_CLASSES = {
     baseDef: 10,
     baseCrit: 35,
     skillName: 'ศรสายลมพิฆาต',
-    skillDesc: 'โอกาสติดคริติคอลสูงพิเศษ และได้เวลาคิดคำตอบเพิ่มขึ้น +5 วินาที'
+    skillDesc: 'โอกาสติดคริติคอลสูงพิเศษ 35% และโบนัสยิงไว +20% ดาเมจเมื่อตอบถูกภายใน 7 วินาที'
   },
   priest: {
     id: 'priest',
@@ -271,6 +271,162 @@ const RPG_DEFAULT_QUESTIONS = [
   }
 ];
 
+// Built-in Arduino & IoT Question Bank (30 Questions)
+const RPG_ARDUINO_IOT_QUESTIONS = [
+  {
+    question: 'คำว่า "IoT" ย่อมาจากคำว่าอะไร?',
+    options: ['Internet of Technology', 'Internet of Things', 'Information of Tools', 'Interface of Things'],
+    correctIndex: 1
+  },
+  {
+    question: 'บอร์ด Arduino UNO R3 ใช้ชิปไมโครคอนโทรลเลอร์รุ่นใดเป็นตัวประมวลผลหลัก?',
+    options: ['ATmega328P', 'Intel Core i5', 'ARM Cortex-A72', 'ESP32-CAM'],
+    correctIndex: 0
+  },
+  {
+    question: 'ในโปรแกรม Arduino IDE ฟังก์ชันใดที่จะทำงานเพียง "ครั้งเดียว" เมื่อเริ่มต้นเปิดเครื่องหรือกดปุ่ม Reset?',
+    options: ['void loop()', 'void setup()', 'void main()', 'void start()'],
+    correctIndex: 1
+  },
+  {
+    question: 'ฟังก์ชันใดใน Arduino ที่จะทำงาน "วนซ้ำไปเรื่อยๆ" ตลอดเวลาที่บอร์ดยังได้รับไฟเลี้ยง?',
+    options: ['void setup()', 'void repeat()', 'void loop()', 'void run()'],
+    correctIndex: 2
+  },
+  {
+    question: 'คำสั่ง pinMode(13, OUTPUT); ในภาษา Arduino หมายถึงข้อใด?',
+    options: ['ตั้งค่าขาดิจิทัล 13 ให้เป็นขาส่งสัญญาณออก (Output)', 'ตั้งค่าขาดิจิทัล 13 ให้เป็นขารับสัญญาณเข้า (Input)', 'สั่งให้หลอดไฟ LED ที่ขา 13 ดับลงทันที', 'หน่วงเวลาการทำงานเป็นเวลา 13 วินาที'],
+    correctIndex: 0
+  },
+  {
+    question: 'คำสั่ง digitalWrite(13, HIGH); มีผลอย่างไรกับหลอด LED ที่ต่อกับขา 13 แบบ Active High?',
+    options: ['หลอด LED ดับ', 'หลอด LED สว่าง (จ่ายแรงดันไฟฟ้าออก)', 'บอร์ด Arduino รีสตาร์ตตัวเอง', 'อ่านค่าแรงดันไฟฟ้าจากขา 13'],
+    correctIndex: 1
+  },
+  {
+    question: 'คำสั่ง delay(1000); ในโปรแกรม Arduino จะหน่วงเวลาการทำงานนานเท่าไร?',
+    options: ['0.1 วินาที', '1 วินาที (1,000 มิลลิวินาที)', '10 วินาที', '1,000 วินาที'],
+    correctIndex: 1
+  },
+  {
+    question: 'ขา Analog Input บนบอร์ด Arduino UNO (A0 ถึง A5) ใช้สำหรับทำหน้าที่ใด?',
+    options: ['ต่อสาย LAN เพื่อเชื่อมต่ออินเทอร์เน็ต', 'รับสัญญาณแอนะล็อกที่มีค่าต่อเนื่อง เช่น ค่าแสงหรืออุณหภูมิ', 'จ่ายไฟเลี้ยง 220 โวลต์ให้เครื่องใช้ไฟฟ้า', 'เชื่อมต่อจอภาพ HDMI'],
+    correctIndex: 1
+  },
+  {
+    question: 'ค่าที่ได้จากการอ่านสัญญาณด้วยคำสั่ง analogRead() บนบอร์ด Arduino UNO (ความละเอียด 10-bit) อยู่ในช่วงใด?',
+    options: ['0 ถึง 1', '0 ถึง 255', '0 ถึง 1023', '0 ถึง 4095'],
+    correctIndex: 2
+  },
+  {
+    question: 'สัญลักษณ์ตัวหนอน (~) หน้าหมายเลขขาบนบอร์ด Arduino UNO เช่น ~3, ~5, ~6, ~9, ~10, ~11 หมายถึงขานั้นรองรับคุณสมบัติใด?',
+    options: ['รองรับสัญญาณ PWM สำหรับหรี่ไฟหรือควบคุมความเร็วมอเตอร์', 'เป็นขาที่ชำรุดห้ามใช้งาน', 'เป็นขาเชื่อมต่อ Wi-Fi โดยตรง', 'เป็นขาจ่ายไฟกระแสสลับ (AC)'],
+    correctIndex: 0
+  },
+  {
+    question: 'ขา GND บนบอร์ด Arduino และอุปกรณ์อิเล็กทรอนิกส์ย่อมาจากอะไร และทำหน้าที่ใด?',
+    options: ['General Node Data ใช้ส่งข้อมูลผ่านเน็ต', 'Ground คือขั้วลบหรือจุดอ้างอิงแรงดัน 0 โวลต์ของวงจร', 'Green Display ใช้ควบคุมจอสีเขียว', 'Gain Digital ใช้ขยายสัญญาณดิจิทัล'],
+    correctIndex: 1
+  },
+  {
+    question: 'เหตุใดเมื่อต่อหลอด LED เข้ากับขา Output 5V ของ Arduino UNO จึงต้องต่อ "ตัวต้านทาน (Resistor)" อนุกรมไว้ด้วย?',
+    options: ['เพื่อเพิ่มความเร็วในการรับส่งข้อมูล Wi-Fi', 'เพื่อจำกัดกระแสไฟฟ้าไม่ให้ไหลผ่านหลอด LED มากเกินไปจนขาด', 'เพื่อทำให้หลอด LED เปลี่ยนสีได้เอง', 'เพื่อเก็บประจุไฟฟ้าสำรองเวลาไฟดับ'],
+    correctIndex: 1
+  },
+  {
+    question: 'เซนเซอร์รุ่น DHT11 หรือ DHT22 นิยมนำมาใช้ตรวจวัดค่าใดในโครงงาน IoT?',
+    options: ['ระยะห่างของวัตถุด้วยคลื่นเสียง', 'ความเร็วลมและทิศทางลม', 'อุณหภูมิและความชื้นสัมพัทธ์ในอากาศ', 'อัตราการเต้นของหัวใจ'],
+    correctIndex: 2
+  },
+  {
+    question: 'เซนเซอร์ Ultrasonic รุ่น HC-SR04 ใช้หลักการใดในการวัดระยะทาง?',
+    options: ['ปล่อยและรับคลื่นเสียงความถี่สูง (Ultrasonic) ที่สะท้อนกลับจากวัตถุ', 'วัดความเข้มของแสงอาทิตย์', 'ตรวจจับสนามแม่เหล็กโลก', 'วัดความชื้นในดิน'],
+    correctIndex: 0
+  },
+  {
+    question: 'ตัวต้านทานไวแสง (LDR - Light Dependent Resistor) นิยมนำมาประยุกต์ใช้สร้างระบบ IoT แบบใด?',
+    options: ['ระบบตรวจจับควันไฟ', 'ระบบเปิด-ปิดไฟถนนอัตโนมัติตามความมืดและสว่าง', 'ระบบวัดน้ำหนักสินค้า', 'ระบบสแกนลายนิ้วมือ'],
+    correctIndex: 1
+  },
+  {
+    question: 'เซนเซอร์ตรวจจับความเคลื่อนไหว PIR (Passive Infrared Sensor) ตรวจจับมนุษย์หรือสัตว์จากสิ่งใด?',
+    options: ['เสียงฝีเท้า', 'การเปลี่ยนแปลงของรังสีอินฟราเรด (ความร้อนจากร่างกาย)', 'สัญญาณ Wi-Fi จากโทรศัพท์มือถือ', 'แรงสั่นสะเทือนของพื้นดิน'],
+    correctIndex: 1
+  },
+  {
+    question: 'หากต้องการให้บอร์ด Arduino หรือ ESP32 สั่งเปิด-ปิดเครื่องใช้ไฟฟ้าบ้าน 220V (เช่น ปั๊มน้ำ หรือพัดลม) ต้องใช้อุปกรณ์ใดเป็นสวิตช์ตัดต่อ?',
+    options: ['หลอด LED', 'โมดูลรีเลย์ (Relay Module)', 'เซนเซอร์วัดความชื้นดิน', 'ลำโพง Buzzer'],
+    correctIndex: 1
+  },
+  {
+    question: 'คำสั่ง Serial.begin(9600); ในโปรแกรม Arduino มีหน้าที่ทำอะไร?',
+    options: ['เริ่มต้นการสื่อสารแบบอนุกรม (Serial) ที่ความเร็ว 9600 บิตต่อวินาที', 'ตั้งเวลาปลุกอีก 9600 วินาที', 'สั่งให้มอเตอร์หมุนด้วยความเร็ว 9600 รอบต่อนาที', 'เชื่อมต่ออินเทอร์เน็ตความเร็ว 9600 Mbps'],
+    correctIndex: 0
+  },
+  {
+    question: 'บอร์ดไมโครคอนโทรลเลอร์ใดที่นิยมใช้ในงาน IoT เพราะมีโมดูล Wi-Fi และ Bluetooth ติดตั้งมาในตัวพร้อมใช้งาน?',
+    options: ['Arduino UNO R3', 'ESP32', 'Arduino Pro Mini', 'Breadboard'],
+    correctIndex: 1
+  },
+  {
+    question: 'บอร์ด NodeMCU (ESP8266) มีจุดเด่นสำคัญที่แตกต่างจากบอร์ด Arduino UNO R3 อย่างไร?',
+    options: ['มีขนาดใหญ่กว่าและหนักกว่ามาก', 'มีชิป Wi-Fi ในตัว สามารถเชื่อมต่ออินเทอร์เน็ตได้ทันที', 'ไม่ต้องเขียนโปรแกรมก็ทำงานได้เอง', 'ใช้ไฟบ้าน 220V เสียบตรงได้เลย'],
+    correctIndex: 1
+  },
+  {
+    question: 'ในระบบ IoT โปรโตคอล "MQTT" ได้รับความนิยมมากเพราะเหตุใด?',
+    options: ['ใช้ส่งไฟล์วิดีโอความละเอียด 4K เท่านั้น', 'มีขนาดเล็ก ประหยัดพลังงาน เหมาะกับการรับส่งข้อมูลเซนเซอร์แบบ Publish/Subscribe', 'ใช้งานได้เฉพาะบนสายแลนเท่านั้น', 'ไม่ต้องใช้เครือข่ายอินเทอร์เน็ตในการส่งข้อมูล'],
+    correctIndex: 1
+  },
+  {
+    question: 'ในโครงสร้างการทำงานของโปรโตคอล MQTT ตัวกลางที่คอยรับและกระจายข้อความตามหัวข้อ (Topic) เรียกว่าอะไร?',
+    options: ['Broker', 'Compiler', 'Router', 'Sensor'],
+    correctIndex: 0
+  },
+  {
+    question: 'แพลตฟอร์มใดที่นิยมใช้สร้างหน้าปัดควบคุม (Dashboard) เพื่อสั่งงานและดูค่าเซนเซอร์ IoT ผ่านสมาร์ตโฟน?',
+    options: ['Microsoft Paint', 'Blynk / NETPIE / ThingsBoard', 'Notepad', 'Adobe Premiere'],
+    correctIndex: 1
+  },
+  {
+    question: 'อุปกรณ์ใดต่อไปนี้จัดเป็น "Actuator (ตัวกระตุ้น/อุปกรณ์แสดงผลการทำงาน)" ในระบบ IoT?',
+    options: ['เซนเซอร์วัดอุณหภูมิ DHT22', 'เซนเซอร์วัดความชื้นในดิน (Soil Moisture Sensor)', 'เซอร์โวมอเตอร์ (Servo Motor) และปั๊มน้ำ', 'เซนเซอร์วัดแสง LDR'],
+    correctIndex: 2
+  },
+  {
+    question: 'โครงงาน "ระบบรดน้ำต้นไม้อัตโนมัติ (Smart Farm)" ควรใช้เซนเซอร์ใดเป็นตัวรับข้อมูล (Input) หลัก?',
+    options: ['เซนเซอร์วัดความชื้นในดิน (Soil Moisture Sensor)', 'เซนเซอร์ตรวจจับก๊าซหุงต้ม MQ-2', 'เซนเซอร์สแกนบัตร RFID', 'ไมโครโฟนวัดระดับเสียง'],
+    correctIndex: 0
+  },
+  {
+    question: 'Breadboard (แผงวงจรทดลอง / โฟโต้บอร์ด) มีประโยชน์อย่างไรในการเรียน Arduino และ IoT?',
+    options: ['ใช้ประกอบและทดลองต่อวงจรอิเล็กทรอนิกส์ได้ทันทีโดยไม่ต้องบัดกรี', 'ใช้เก็บข้อมูลขึ้นระบบ Cloud อัตโนมัติ', 'ใช้แปลงไฟบ้าน 220V เป็น 5V', 'ใช้แทนหน้าจอคอมพิวเตอร์ในการเขียนโค้ด'],
+    correctIndex: 0
+  },
+  {
+    question: 'คำสั่ง digitalRead(2); ในภาษา Arduino จะคืนค่ากลับมาเป็นข้อมูลแบบใด?',
+    options: ['ข้อความภาษาไทย', 'ค่า HIGH (1) หรือ LOW (0) เท่านั้น', 'ค่าทศนิยมตั้งแต่ 0.00 ถึง 100.00', 'รหัสสี RGB'],
+    correctIndex: 1
+  },
+  {
+    question: 'เซอร์โวมอเตอร์ (Servo Motor) รุ่น SG90 นิยมนำมาใช้ในโครงงาน Arduino เพื่อควบคุมสิ่งใด?',
+    options: ['การหมุนกำหนดมุมองศาอย่างแม่นยำ (เช่น 0 ถึง 180 องศา สำหรับไม้กั้นหรือแขนกล)', 'การวัดอุณหภูมิของน้ำเดือด', 'การส่งข้อความแจ้งเตือนเข้า LINE', 'การบันทึกภาพถ่ายความละเอียดสูง'],
+    correctIndex: 0
+  },
+  {
+    question: 'ข้อใดคือตัวอย่างของระบบ "Smart Home (บ้านอัจฉริยะ)" ที่ใช้เทคโนโลยี IoT?',
+    options: ['การเปิดสวิตช์ไฟที่ผนังด้วยมือตามปกติ', 'การสั่งเปิด-ปิดแอร์และดูภาพกล้องวงจรปิดผ่านแอปบนมือถือจากนอกบ้าน', 'การใช้เครื่องคิดเลขคำนวณค่าไฟฟ้า', 'การตั้งนาฬิกาปลุกแบบไขลาน'],
+    correctIndex: 1
+  },
+  {
+    question: 'หลักการรักษาความปลอดภัยเบื้องต้นที่สำคัญที่สุดสำหรับอุปกรณ์ IoT ที่เชื่อมต่ออินเทอร์เน็ตคือข้อใด?',
+    options: ['ใช้รหัสผ่านเริ่มต้นจากโรงงาน (เช่น 1234 หรือ admin) ไว้เสมอ', 'เปลี่ยนรหัสผ่านให้ปลอดภัย อัปเดตเฟิร์มแวร์ และไม่เปิดเผย Token/API Key ต่อสาธารณะ', 'เชื่อมต่อกับ Wi-Fi สาธารณะที่ไม่มีรหัสผ่านตลอดเวลา', 'ปิดการใช้งานระบบยืนยันตัวตนทั้งหมด'],
+    correctIndex: 1
+  }
+];
+
+const RPG_QUIZ_TIME_LIMIT_SEC = 15;
+
 // RPG Runtime State
 const rpgState = {
   isActiveView: false,
@@ -308,9 +464,10 @@ const rpgState = {
   monsterMaxHp: 0,
   pendingSkillMode: 'normal',
   activeQuestion: null,
+  lastQuestionText: '',
   combatCombo: 0,
   quizTimerInterval: null,
-  quizRemainingSec: 20
+  quizRemainingSec: RPG_QUIZ_TIME_LIMIT_SEC
 };
 
 /* =============================================================
@@ -1636,8 +1793,14 @@ function populateRpgQuizSourceDropdown() {
   const selectEl = document.getElementById('rpg-quiz-source-select');
   if (!selectEl) return;
 
-  let html = `<option value="all">-- รวมข้อสอบปรนัยในระบบ + คลังโจทย์คอมพิวเตอร์ --</option>`;
-  html += `<option value="builtin">เฉพาะคลังโจทย์มาตรฐานในเกม (Flowchart & อัลกอริทึม)</option>`;
+  const arduinoCount = RPG_ARDUINO_IOT_QUESTIONS.length;
+  const flowchartCount = RPG_DEFAULT_QUESTIONS.length;
+  const totalBuiltinCount = arduinoCount + flowchartCount;
+
+  let html = `<option value="all">-- รวมข้อสอบปรนัยในระบบ + คลังโจทย์ทั้งหมด (Flowchart + Arduino & IoT) --</option>`;
+  html += `<option value="arduino_iot">🤖 เฉพาะคลังโจทย์บอร์ด Arduino & IoT (${arduinoCount} ข้อ)</option>`;
+  html += `<option value="builtin">เฉพาะคลังโจทย์มาตรฐานในเกม (Flowchart & อัลกอริทึม ${flowchartCount} ข้อ)</option>`;
+  html += `<option value="builtin_all">รวมคลังโจทย์มาตรฐานในเกมทั้งหมด (Flowchart + Arduino & IoT ${totalBuiltinCount} ข้อ)</option>`;
 
   Object.keys(quizzesData || {}).forEach(qId => {
     const q = quizzesData[qId];
@@ -2669,7 +2832,14 @@ function pickRandomRpgBattleQuestion() {
   const pool = [];
   const src = rpgState.serverSettings.quizSource || 'all';
 
-  if (src !== 'builtin') {
+  if (src === 'arduino_iot') {
+    RPG_ARDUINO_IOT_QUESTIONS.forEach(q => pool.push(q));
+  } else if (src === 'builtin') {
+    RPG_DEFAULT_QUESTIONS.forEach(q => pool.push(q));
+  } else if (src === 'builtin_all') {
+    RPG_DEFAULT_QUESTIONS.forEach(q => pool.push(q));
+    RPG_ARDUINO_IOT_QUESTIONS.forEach(q => pool.push(q));
+  } else {
     Object.keys(quizzesData || {}).forEach(qId => {
       if (src !== 'all' && qId !== src) return;
       const quiz = quizzesData[qId];
@@ -2685,13 +2855,22 @@ function pickRandomRpgBattleQuestion() {
         });
       }
     });
+
+    if (pool.length === 0 || src === 'all') {
+      RPG_DEFAULT_QUESTIONS.forEach(q => pool.push(q));
+      RPG_ARDUINO_IOT_QUESTIONS.forEach(q => pool.push(q));
+    }
   }
 
-  if (pool.length === 0 || src === 'all') {
-    RPG_DEFAULT_QUESTIONS.forEach(q => pool.push(q));
+  let candidates = pool;
+  if (pool.length > 1 && rpgState.lastQuestionText) {
+    const filtered = pool.filter(item => item.question !== rpgState.lastQuestionText);
+    if (filtered.length > 0) candidates = filtered;
   }
 
-  return pool[Math.floor(Math.random() * pool.length)];
+  const picked = candidates[Math.floor(Math.random() * candidates.length)];
+  rpgState.lastQuestionText = picked ? picked.question : '';
+  return picked;
 }
 
 function startRpgAttackQuiz(mode) {
@@ -2713,8 +2892,15 @@ function startRpgAttackQuiz(mode) {
     </button>
   `).join('');
 
-  const job = normalizeRpgJobId(rpgState.hero?.job);
-  rpgState.quizRemainingSec = job === 'archer' ? 25 : 20;
+  const bar = document.getElementById('rpg-quiz-timer-bar');
+  if (bar) {
+    bar.style.transition = 'none';
+    bar.style.width = '100%';
+    void bar.offsetWidth;
+    bar.style.transition = 'width 0.9s linear';
+  }
+
+  rpgState.quizRemainingSec = RPG_QUIZ_TIME_LIMIT_SEC;
   updateRpgQuizTimerBadge();
 
   clearRpgQuizTimer();
@@ -2729,9 +2915,22 @@ function startRpgAttackQuiz(mode) {
 }
 
 function updateRpgQuizTimerBadge() {
+  const sec = Math.max(0, rpgState.quizRemainingSec);
+  const pct = Math.max(0, Math.min(100, (sec / RPG_QUIZ_TIME_LIMIT_SEC) * 100));
+  const isUrgent = sec <= 5;
+
   const badge = document.getElementById('rpg-quiz-timer-badge');
   if (badge) {
-    badge.innerHTML = `<i class="fa-regular fa-clock"></i> เวลา ${rpgState.quizRemainingSec} วินาที`;
+    badge.className = isUrgent ? 'badge badge-red' : 'badge badge-yellow';
+    badge.innerHTML = `<i class="fa-regular fa-clock"></i> เหลือเวลา ${sec} / ${RPG_QUIZ_TIME_LIMIT_SEC} วินาที`;
+  }
+
+  const bar = document.getElementById('rpg-quiz-timer-bar');
+  if (bar) {
+    bar.style.width = `${pct}%`;
+    bar.style.background = isUrgent
+      ? 'linear-gradient(90deg, #ef4444, #f97316)'
+      : 'linear-gradient(90deg, #facc15, #22c55e)';
   }
 }
 
@@ -2747,6 +2946,7 @@ function submitRpgBattleAnswer(selectedIndex) {
   const q = rpgState.activeQuestion;
   if (!q || !rpgState.hero || !rpgState.activeMonster) return;
 
+  const isTimeout = selectedIndex === -1;
   const isCorrect = selectedIndex === q.correctIndex;
   const stats = computeRpgHeroTotalStats(rpgState.hero);
   const mon = rpgState.activeMonster;
@@ -2761,9 +2961,13 @@ function submitRpgBattleAnswer(selectedIndex) {
     rpgState.combatCombo++;
     const isSkill = rpgState.pendingSkillMode === 'skill';
     let dmgMultiplier = isSkill ? 1.6 : 1.0;
+    let extraNote = '';
 
     if (job === 'mage') {
       dmgMultiplier += rpgState.combatCombo * 0.15;
+    } else if (job === 'archer' && rpgState.quizRemainingSec >= 8) {
+      dmgMultiplier += 0.2;
+      extraNote = ' (⚡ ยิงไว +20%!)';
     }
 
     const isCrit = Math.random() * 100 < stats.crit;
@@ -2780,7 +2984,7 @@ function submitRpgBattleAnswer(selectedIndex) {
     }
 
     updateRpgCombatArenaUI(
-      `✅ ตอบถูก! ${isSkill ? stats.cls.skillName : 'โจมตี'} ทำดาเมจ ${rawDmg} หน่วย${isCrit ? ' (💥 CRITICAL!)' : ''}${healMsg}`
+      `✅ ตอบถูก! ${isSkill ? stats.cls.skillName : 'โจมตี'} ทำดาเมจ ${rawDmg} หน่วย${isCrit ? ' (💥 CRITICAL!)' : ''}${extraNote}${healMsg}`
     );
 
     if (rpgState.monsterHp <= 0) {
@@ -2796,7 +3000,8 @@ function submitRpgBattleAnswer(selectedIndex) {
     }
 
     rpgState.hero.hp = Math.max(0, rpgState.hero.hp - enemyDmg);
-    updateRpgCombatArenaUI(`❌ ตอบผิด! (เฉลย: ${correctChoiceText}) • ถูกโจมตีสวนกลับ -${enemyDmg} HP`);
+    const failPrefix = isTimeout ? `⏰ หมดเวลา ${RPG_QUIZ_TIME_LIMIT_SEC} วินาที!` : '❌ ตอบผิด!';
+    updateRpgCombatArenaUI(`${failPrefix} (เฉลย: ${correctChoiceText}) • ถูกโจมตีสวนกลับ -${enemyDmg} HP`);
     updateRpgHudUI();
 
     if (rpgState.hero.hp <= 0) {
