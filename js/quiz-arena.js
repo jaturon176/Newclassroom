@@ -690,6 +690,7 @@ function renderQaActiveRoomsStrip() {
   const box = document.getElementById('qa-open-rooms-list');
   if (!box) return;
 
+  const isTeacher = currentUser && currentUser.role !== 'student';
   const now = Date.now();
   const rooms = Object.values(qaState.activeRoomsMap || {}).filter(r => {
     if (!r || !r.pin || r.phase === 'ended') return false;
@@ -703,17 +704,94 @@ function renderQaActiveRoomsStrip() {
     return;
   }
 
-  box.innerHTML = rooms.map(r => {
+  let headerHtml = '';
+  if (isTeacher && rooms.length >= 2) {
+    headerHtml = `
+      <div style="display:flex; justify-content:flex-end; margin-bottom:4px;">
+        <button type="button" class="btn btn-sm btn-danger" onclick="closeAllQaLiveRooms()" style="border-radius:8px; font-weight:800; font-size:0.74rem; padding:3px 10px;">
+          <i class="fa-solid fa-trash-can"></i> ปิดห้องทั้งหมด (${rooms.length} ห้อง)
+        </button>
+      </div>
+    `;
+  }
+
+  box.innerHTML = headerHtml + rooms.map(r => {
     const playerCount = Object.keys(r.players || {}).length;
-    const statusText = r.phase === 'lobby' ? 'กำลังรอเริ่ม' : 'กำลังแข่งอยู่';
+    const statusText = r.phase === 'lobby' ? 'กำลังรอเริ่ม' : (r.phase === 'podium' ? 'จบเกมแล้ว' : 'กำลังแข่งอยู่');
     return `
-      <button type="button" class="qa-live-room-chip" onclick="joinQaLiveRoomByPin('${r.pin}')">
-        <span class="qa-live-dot"></span>
-        <span><strong>PIN ${r.pin}</strong> • ${r.topicLabel || 'รวมทุกหมวด'} (${playerCount} คน • ${statusText})</span>
-        <span class="badge badge-yellow" style="font-size:0.7rem;">เข้าร่วมเลย →</span>
-      </button>
+      <div class="qa-live-room-chip" style="cursor:default; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:160px; cursor:pointer;" onclick="joinQaLiveRoomByPin('${r.pin}')">
+          <span class="qa-live-dot"></span>
+          <span><strong>PIN ${r.pin}</strong> • ${r.topicLabel || 'รวมทุกหมวด'} (${playerCount} คน • ${statusText})</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" onclick="joinQaLiveRoomByPin('${r.pin}')" style="background:#fde047; color:#0f172a; border:none; border-radius:999px; font-weight:800; font-size:0.74rem; padding:3px 10px;">
+            เข้าร่วมเลย →
+          </button>
+          ${isTeacher ? `
+            <button type="button" class="btn btn-sm" onclick="rejoinQaHostRoom('${r.pin}')" style="background:#4f46e5; color:#ffffff; border:none; border-radius:999px; font-weight:800; font-size:0.74rem; padding:3px 10px;" title="กลับเข้าไปควบคุมห้องนี้ในฐานะครู">
+              <i class="fa-solid fa-sliders"></i> คุมห้อง
+            </button>
+            <button type="button" class="btn btn-sm btn-danger" onclick="forceCloseQaLiveRoom('${r.pin}')" style="border-radius:999px; font-weight:800; font-size:0.74rem; padding:3px 10px;" title="ปิดและลบห้องแข่งสดนี้ทันที">
+              <i class="fa-solid fa-xmark"></i> ปิดห้อง
+            </button>
+          ` : ''}
+        </div>
+      </div>
     `;
   }).join('');
+}
+
+function rejoinQaHostRoom(pin) {
+  if (!pin) return;
+  playQaSound('pop');
+  subscribeQaLiveRoom(pin, 'live_host');
+}
+
+function forceCloseQaLiveRoom(pin) {
+  if (!pin) return;
+  showPopupConfirm(
+    `ปิดห้องแข่งสด PIN ${pin}?`,
+    `ต้องการปิดห้อง PIN ${pin} ทันทีหรือไม่? นักเรียนในห้องจะถูกพากลับหน้าหลักอัตโนมัติ`,
+    'ปิดห้องทันที',
+    'warning'
+  ).then((confirmed) => {
+    if (!confirmed) return;
+    if (typeof updateData === 'function') {
+      updateData(`quiz_arena_rooms/${pin}`, { phase: 'ended' }).then(() => {
+        setTimeout(() => {
+          try { if (db) db.ref(`quiz_arena_rooms/${pin}`).remove(); } catch (e) {}
+        }, 1200);
+      });
+    }
+    if (qaState.activePin === pin) {
+      backToQaHub();
+    }
+    showPopupSuccess('ปิดห้องเรียบร้อย!', `ปิดห้องแข่งสด PIN ${pin} แล้ว`);
+  });
+}
+
+function closeAllQaLiveRooms() {
+  const rooms = Object.values(qaState.activeRoomsMap || {}).filter(r => r && r.pin && r.phase !== 'ended');
+  if (rooms.length === 0) return;
+  showPopupConfirm(
+    `ปิดห้องแข่งสดทั้งหมด (${rooms.length} ห้อง)?`,
+    'ต้องการปิดและล้างห้องแข่งสดที่เปิดค้างอยู่ทั้งหมดหรือไม่?',
+    'ปิดทั้งหมดทันที',
+    'warning'
+  ).then((confirmed) => {
+    if (!confirmed) return;
+    rooms.forEach(r => {
+      if (typeof updateData === 'function') {
+        updateData(`quiz_arena_rooms/${r.pin}`, { phase: 'ended' }).then(() => {
+          setTimeout(() => {
+            try { if (db) db.ref(`quiz_arena_rooms/${r.pin}`).remove(); } catch (e) {}
+          }, 1200);
+        });
+      }
+    });
+    showPopupSuccess('ปิดห้องทั้งหมดแล้ว!', `ปิดห้องแข่งสดทั้งหมด ${rooms.length} ห้องเรียบร้อย`);
+  });
 }
 
 function renderQaHubLeaderboard() {
@@ -1253,6 +1331,9 @@ function renderQaHostView() {
             <button type="button" class="btn btn-sm btn-warning" onclick="hostRevealQaAnswer()" style="border-radius:10px; font-weight:800; color:#0f172a;">
               เฉลยทันที →
             </button>
+            <button type="button" class="btn btn-sm btn-danger" onclick="closeQaLiveRoom()" style="border-radius:10px; font-weight:800;">
+              <i class="fa-solid fa-xmark"></i> ปิดห้อง
+            </button>
           </div>
         </div>
 
@@ -1310,9 +1391,14 @@ function renderQaHostView() {
       <div class="qa-host-reveal-screen">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <span class="badge badge-green" style="font-size:0.9rem; padding:6px 14px; font-weight:900;">✅ เฉลยข้อที่ ${room.currentIndex + 1} / ${total}</span>
-          <button type="button" class="qa-btn-big-start" style="padding:9px 22px; font-size:0.95rem;" onclick="${isLast ? 'hostFinishQaPodium()' : `hostStartQaQuestion(${room.currentIndex + 1})`}">
-            ${isLast ? '🏆 แสดงโพเดียมผู้ชนะ Top 3!' : 'ข้อถัดไป →'}
-          </button>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="qa-btn-big-start" style="padding:9px 22px; font-size:0.95rem;" onclick="${isLast ? 'hostFinishQaPodium()' : `hostStartQaQuestion(${room.currentIndex + 1})`}">
+              ${isLast ? '🏆 แสดงโพเดียมผู้ชนะ Top 3!' : 'ข้อถัดไป →'}
+            </button>
+            <button type="button" class="btn btn-sm btn-danger" onclick="closeQaLiveRoom()" style="border-radius:10px; font-weight:800; padding:9px 14px;">
+              <i class="fa-solid fa-xmark"></i> ปิดห้อง
+            </button>
+          </div>
         </div>
 
         <div class="qa-question-card-big" style="font-size:1.15rem; padding:14px 18px;">${q.question}</div>
@@ -1436,7 +1522,11 @@ function hostFinishQaPodium() {
 function closeQaLiveRoom() {
   const pin = qaState.activePin;
   if (pin && typeof updateData === 'function') {
-    updateData(`quiz_arena_rooms/${pin}`, { phase: 'ended' });
+    updateData(`quiz_arena_rooms/${pin}`, { phase: 'ended' }).then(() => {
+      setTimeout(() => {
+        try { if (db) db.ref(`quiz_arena_rooms/${pin}`).remove(); } catch (e) {}
+      }, 1200);
+    });
   }
   backToQaHub();
 }
