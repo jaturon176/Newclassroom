@@ -649,9 +649,9 @@ function togglePasswordVisibility(inputId, buttonEl) {
    3. NAVIGATION & VIEW SWITCHING
 ------------------------------------------------------------- */
 function switchNav(viewName) {
-  // Security permission guard for students: allowed dashboard, courses, quizzes, rpg
+  // Security permission guard for students: allowed dashboard, courses, quizzes, rpg, quizarena
   if (currentUser && currentUser.role === 'student') {
-    const studentAllowedViews = ['dashboard', 'courses', 'quizzes', 'rpg'];
+    const studentAllowedViews = ['dashboard', 'courses', 'quizzes', 'rpg', 'quizarena'];
     if (!studentAllowedViews.includes(viewName)) {
       viewName = 'dashboard';
     }
@@ -659,6 +659,9 @@ function switchNav(viewName) {
 
   if (activeNavView === 'rpg' && viewName !== 'rpg' && typeof window.onLeaveRpgGameView === 'function') {
     window.onLeaveRpgGameView();
+  }
+  if (activeNavView === 'quizarena' && viewName !== 'quizarena' && typeof window.onLeaveQuizArenaView === 'function') {
+    window.onLeaveQuizArenaView();
   }
 
   activeNavView = viewName;
@@ -680,6 +683,7 @@ function switchNav(viewName) {
     courses: "รายวิชาและการบ้าน",
     quizzes: "คลังแบบทดสอบและข้อสอบ",
     rpg: "โลกผจญภัย 2D MMORPG เก็บเลเวล",
+    quizarena: "เกมตอบคำถาม Quiz Show (สไตล์ทาทูก้า / คาฮูท)",
     reports: "สรุปรายงานคะแนนเก็บและคะแนนสอบ",
     users: "จัดการผู้ใช้งานในระบบ"
   };
@@ -691,6 +695,7 @@ function switchNav(viewName) {
   if (viewName === 'courses') renderCoursesList();
   if (viewName === 'quizzes') renderQuizzesList();
   if (viewName === 'rpg' && typeof window.onEnterRpgGameView === 'function') window.onEnterRpgGameView();
+  if (viewName === 'quizarena' && typeof window.onEnterQuizArenaView === 'function') window.onEnterQuizArenaView();
   if (viewName === 'reports') renderScoreReports();
   if (viewName === 'users') renderUsersTable();
 
